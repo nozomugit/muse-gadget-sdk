@@ -266,6 +266,19 @@ class TerminalDisplay:
         except curses.error:
             pass
 
+    # Editing must not leave a zero-width mark attached to a different base.
+    def _previous_cell(self):
+        pos = max(0, self.cursor - 1)
+        while pos > 0 and not _width(self.draft[pos]):
+            pos -= 1
+        return pos
+
+    def _next_cell(self):
+        pos = min(len(self.draft), self.cursor + 1)
+        while pos < len(self.draft) and not _width(self.draft[pos]):
+            pos += 1
+        return pos
+
     async def readline(self, limit):
         while True:
             self.draw()
@@ -285,14 +298,15 @@ class TerminalDisplay:
                 return b"/quit\n"
             if key in (curses.KEY_BACKSPACE, "\x7f", "\b"):
                 if self.cursor:
-                    self.draft = self.draft[:self.cursor - 1] + self.draft[self.cursor:]
-                    self.cursor -= 1
+                    start = self._previous_cell()
+                    self.draft = self.draft[:start] + self.draft[self.cursor:]
+                    self.cursor = start
             elif key == curses.KEY_DC:
-                self.draft = self.draft[:self.cursor] + self.draft[self.cursor + 1:]
+                self.draft = self.draft[:self.cursor] + self.draft[self._next_cell():]
             elif key == curses.KEY_LEFT:
-                self.cursor = max(0, self.cursor - 1)
+                self.cursor = self._previous_cell()
             elif key == curses.KEY_RIGHT:
-                self.cursor = min(len(self.draft), self.cursor + 1)
+                self.cursor = self._next_cell()
             elif key in (curses.KEY_HOME, "\x01"):
                 self.cursor = 0
             elif key in (curses.KEY_END, "\x05"):
@@ -317,7 +331,7 @@ class TerminalDisplay:
                     self.status("Message exceeds 64 KiB; shorten it before sending")
                     continue
                 self.draft = self.draft[:self.cursor] + key + self.draft[self.cursor:]
-                self.cursor += 1
+                self.cursor = self._next_cell()
 
     def close(self):
         if self.screen is not None:

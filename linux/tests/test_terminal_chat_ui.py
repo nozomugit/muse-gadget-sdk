@@ -240,6 +240,23 @@ def test_missing_wheel_constants_preserve_keyboard_support(display, monkeypatch)
             view.close()
 
 
+@pytest.mark.parametrize('glyph', ['e\u0301', 'か\u3099', 'a\u0323\u0302'])
+@pytest.mark.parametrize(('keys', 'expected'), [
+    ([curses.KEY_HOME, curses.KEY_RIGHT, curses.KEY_DC], 'ab'),
+    ([curses.KEY_LEFT, curses.KEY_BACKSPACE], 'ab'),
+    ([curses.KEY_HOME, curses.KEY_RIGHT, curses.KEY_RIGHT, 'X'], 'a{}Xb'),
+    ([curses.KEY_LEFT, curses.KEY_LEFT, 'X'], 'aX{}b'),
+])
+def test_edit_keeps_combining_marks_with_their_base(display, glyph, keys, expected):
+    display.screen.keys.extend(['a', *glyph, 'b', *keys, '\n'])
+    assert asyncio.run(display.readline(65536)) == (expected.format(glyph) + '\n').encode()
+
+
+def test_edit_can_remove_a_leading_combining_mark(display):
+    display.screen.keys.extend(['\u0301', 'a', curses.KEY_HOME, curses.KEY_DC, '\n'])
+    assert asyncio.run(display.readline(65536)) == b'a\n'
+
+
 def test_editor_unicode_delete_and_exit(display):
     display.screen.keys.extend(['a', '界', 'b', curses.KEY_LEFT,
                                 curses.KEY_BACKSPACE, 'é', curses.KEY_HOME,
