@@ -98,6 +98,7 @@ def test_queued_microphone_is_rechecked_under_send_lock(gate):
             await hangup(vm, media, start)
             with pytest.raises(asyncio.CancelledError):
                 await task
+            assert call.mic_stats.gated_samples == 960
 
     asyncio.run(asyncio.wait_for(scenario(), 5))
 

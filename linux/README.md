@@ -243,10 +243,16 @@ and still pass through. The muted time includes already silent frames that
 the threshold replaced. It cannot tell you how much speech was lost.
 Both durations exclude discarded input and the silence generated after EOF.
 
+The separate input gate duration counts source samples the client discarded
+before sending, for example during a hold or half-duplex playback, including
+frames invalidated while waiting to send. A paused WAV does not count as
+discarded audio. This is not a measure of speech, device capture overruns
+or suppression on the server.
+
 In Python, `VoiceCall(..., collect_mic_stats=True)` makes the same counters
 available as `call.mic_stats` (otherwise `None`). Read `sent_seconds`,
-`muted_seconds`, `muted_fraction` (0 to 1, zero before any input is sent)
-and `below_threshold_frames`. The counters stay local and retain no audio.
+`muted_seconds`, `muted_fraction` (0 to 1, zero before any input is sent),
+`below_threshold_frames` and `gated_seconds`. The counters stay local and retain no audio.
 
 With `VoiceCall(..., on_event=callback)`, the callback receives
 `InputSuppressed()` once when the server explicitly suppresses the current
