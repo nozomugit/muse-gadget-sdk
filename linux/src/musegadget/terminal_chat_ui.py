@@ -31,7 +31,7 @@ def _width(char):
     return 2 if unicodedata.east_asian_width(char) in ("W", "F") else 1
 
 
-def _wrap_positions(text, width):
+def _wrap_positions(text, width, *, editing=False):
     """Yield (source offset, line) with word breaks measured in terminal cells."""
     width = max(1, width)
     start = 0
@@ -56,6 +56,10 @@ def _wrap_positions(text, width):
                 following = split
                 while following < len(text) and text[following] == " ":
                     following += 1
+                    if editing:
+                        # Only the first space becomes the line break. Each
+                        # additional space needs its own cursor position.
+                        break
             elif end == start:
                 # A wide glyph cannot fit in a one-cell terminal. Consume it
                 # without asking curses to draw outside the available cells.
@@ -223,19 +227,21 @@ class TerminalDisplay:
         width = max(1, columns - 1)
         indent = 6 if width > 6 else 0
         input_width = width - indent
-        draft_lines = list(_wrap_positions(self.draft, input_width))
+        draft_lines = list(_wrap_positions(self.draft, input_width, editing=True))
         cursor_line = 0
         for i, (offset, _) in enumerate(draft_lines):
             if offset <= self.cursor:
                 cursor_line = i
         offset, line = draft_lines[cursor_line]
         cursor_cells = sum(_width(c) for c in line[:self.cursor - offset])
-        # Reserve a cell for the insertion cursor after a completely full row.
+        # At the end of a full draft, start a new row. Before a wrapping
+        # space, use the spare column so Right moves to the next row.
         if cursor_cells >= input_width:
             if cursor_line == len(draft_lines) - 1:
-                draft_lines.append((self.cursor, ""))
-            cursor_line += 1
-            cursor_cells = 0
+                draft_lines.append((len(self.draft), ""))
+            if self.cursor == len(self.draft):
+                cursor_line += 1
+                cursor_cells = 0
         input_height = min(len(draft_lines), max(1, rows - 2))
         input_start = min(max(0, cursor_line - input_height + 1),
                           len(draft_lines) - input_height)
@@ -281,7 +287,7 @@ class TerminalDisplay:
                 put(row, line)
         try:
             self.screen.move(input_row + cursor_line - input_start,
-                             min(width - 1, indent + cursor_cells))
+                             min(columns - 1, indent + cursor_cells))
             self.screen.refresh()
         except curses.error:
             pass
