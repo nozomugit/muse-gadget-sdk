@@ -327,6 +327,9 @@ class VideoCall:
                 await send(bytes(pending[:FRAME_48K_BYTES]))
                 del pending[:FRAME_48K_BYTES]
             if realtime and not queued_source:
+                # Buffered live capture may never suspend. Give playback and
+                # cancellation a turn without pacing the microphone by a timer.
+                await asyncio.sleep(0)
                 deadline = time.monotonic()
         if pending:
             await send(bytes(pending).ljust(FRAME_48K_BYTES, b"\0"))
