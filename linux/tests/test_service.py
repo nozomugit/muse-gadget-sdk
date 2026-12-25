@@ -1821,7 +1821,14 @@ def test_a_revoked_pairing_left_on_disk_is_cleaned_up_again_without_the_token_wa
         monkeypatch.setattr(muse_api, "fetch_vms_with_status", lambda token, api: ([], 401))
         monkeypatch.setattr(muse_api, "refresh_device_token", lambda *args: (None, 401))   # revoked
         monkeypatch.setattr(config, "reject", read_only)
-        await service.run()
+        try:
+            await service.run()
+        finally:
+            # The service bounds its shutdown wait. Keep the read-only stub
+            # and state directory in place through the worker's last retry.
+            if service._cleaner is not None:
+                await asyncio.to_thread(service._cleaner.join, 10)
+                assert not service._cleaner.is_alive()
 
     asyncio.run(asyncio.wait_for(scenario(), 30))
     assert sleeps == [service_module.UNPAIRED_POLL_S]
