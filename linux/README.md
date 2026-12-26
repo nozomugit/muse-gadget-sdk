@@ -209,6 +209,11 @@ latency doesn't cut off the end of a reply or reopen the mic while it plays,
 and the mic gate also waits out the input latency, so the microphone's late
 capture of the reply doesn't go to Muse as your speech.
 
+When live audio closes, a warning reports any input overflow or output
+underflow flagged by PortAudio. These are counts of affected callbacks.
+If they accompany missing microphone audio or speaker crackle, compare
+another run with a higher `MUSEGADGET_PA_LATENCY`.
+
 Half duplex is the default: microphone input is gated during audible playback
 and a short settling tail. Silent media does not mute the mic or extend idle
 life. `--full-duplex` disables this echo protection; use headphones or your own

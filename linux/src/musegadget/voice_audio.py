@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import math
 import os
 import queue
@@ -31,6 +32,8 @@ from operator import mul
 from pathlib import Path
 
 from musegadget.voice_call import FRAME_BYTES, FRAME_SAMPLES, MAX_PLAYBACK_BYTES, SAMPLE_RATE
+
+log = logging.getLogger(__name__)
 
 # What LiveAudio queues for its sound device before write() refuses more, unless
 # MUSEGADGET_PLAYBACK_QUEUE_FRAMES says otherwise (below).
@@ -299,6 +302,8 @@ class LiveAudio:
         self.queue_bytes = _playback_queue_bytes()
         self.output_latency = self.input_latency = 0.0
         self._playback_lock = threading.Lock()
+        # Each counter is written only by its own PortAudio callback.
+        self._input_overflows = self._output_underflows = 0
         capture_rate = _choose_capture_rate(sounddevice)
         if capture_rate is None:
             device = sounddevice.query_devices(kind="input")
@@ -352,6 +357,8 @@ class LiveAudio:
         self._playback_callback(outdata, frames, timing, status)
 
     def _capture_callback(self, indata, frames, timing, status) -> None:
+        if status and status.input_overflow:
+            self._input_overflows += 1
         data = bytes(indata)
         if self._decimator is not None:
             data = self._decimator.feed(data)
@@ -368,6 +375,8 @@ class LiveAudio:
                 pass
 
     def _playback_callback(self, outdata, frames, timing, status) -> None:
+        if status and status.output_underflow:
+            self._output_underflows += 1
         if self._interpolate:
             # Gather one 24 kHz frame, then interpolate it to the output
             # stream's 48 kHz frame; padding at 24 kHz keeps fragment
@@ -467,3 +476,7 @@ class LiveAudio:
                     self._output_stream.abort()
         finally:
             self._streams.close()
+        # Both streams have stopped. Keep logging off the audio threads.
+        if self._input_overflows or self._output_underflows:
+            log.warning("PortAudio reported %d input overflows, %d output underflows",
+                        self._input_overflows, self._output_underflows)
